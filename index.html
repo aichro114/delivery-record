@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>外送收入紀錄表</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="外送紀錄">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --text:#1f2328; --muted:#68707c; --line:#d8dee4;
+  --accent:#2563eb; --danger:#dc2626; --good:#15803d; --shadow:0 4px 18px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.wrap{max-width:1500px;margin:auto;padding:14px}
+h1{font-size:22px;margin:0 0 10px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.btn,input,select{font:inherit}
+button,.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.danger{color:var(--danger)}
+button:hover{filter:brightness(.98)}
+input,select{border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;min-width:0}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.filters input,.filters select{height:38px}
+.cards{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:10px;margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:var(--shadow)}
+.card .label{font-size:13px;color:var(--muted)}
+.card .value{font-size:22px;font-weight:700;margin-top:4px}
+.table-wrap{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:auto;box-shadow:var(--shadow)}
+table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:14px}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;white-space:nowrap;vertical-align:middle}
+th{position:sticky;top:0;background:#f1f5f9;z-index:5;text-align:center;font-weight:700}
+td:first-child,th:first-child{position:sticky;left:0;z-index:6;background:#fff}
+th:first-child{background:#f1f5f9;z-index:7}
+tr:last-child td{border-bottom:0}
+th:last-child,td:last-child{border-right:0}
+td input,td select{width:110px;padding:6px}
+td input[type="date"]{width:132px}
+td input[type="time"]{width:95px}
+td input.notes{width:180px}
+.calc{min-width:92px;text-align:right;font-variant-numeric:tabular-nums}
+.good{color:var(--good);font-weight:700}
+.bad{color:var(--danger);font-weight:700}
+.rownum{min-width:52px;text-align:center;font-weight:700}
+.actions{display:flex;gap:5px}
+.actions button{padding:6px 8px;border-radius:7px}
+footer{color:var(--muted);font-size:12px;padding:18px 2px 28px}
+@media(max-width:900px){
+  .wrap{padding:10px}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .card .value{font-size:19px}
+  h1{font-size:19px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>🛵 外送收入紀錄表</h1>
+    <div class="toolbar">
+      <button class="primary" onclick="addRow()">＋ 新增紀錄</button>
+      <button id="installBtn" onclick="installApp()" style="display:none">📱 加入主畫面</button>
+      <button onclick="saveData()">💾 儲存</button>
+      <button onclick="exportCSV()">⬇ 匯出 CSV</button>
+      <label class="btn">⬆ 匯入 CSV<input id="csvFile" type="file" accept=".csv,text/csv" hidden onchange="importCSV(event)"></label>
+      <button onclick="copySummary()">📋 複製統計</button>
+      <button class="danger" onclick="clearAll()">清空全部</button>
+    </div>
+    <div class="filters">
+      <input id="monthFilter" type="month" onchange="render()">
+      <select id="platformFilter" onchange="render()">
+        <option value="">全部平台</option>
+        <option>Uber Eats</option>
+        <option>foodpanda</option>
+        <option>其他</option>
+      </select>
+      <input id="searchFilter" placeholder="搜尋備註…" oninput="render()">
+      <button onclick="resetFilters()">重設篩選</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="cards">
+    <div class="card"><div class="label">總收入</div><div class="value" id="sumGross">$0</div></div>
+    <div class="card"><div class="label">總支出</div><div class="value" id="sumExpense">$0</div></div>
+    <div class="card"><div class="label">淨收入</div><div class="value" id="sumNet">$0</div></div>
+    <div class="card"><div class="label">總工時</div><div class="value" id="sumHours">0 小時</div></div>
+    <div class="card"><div class="label">平均時薪</div><div class="value" id="avgHourly">$0</div></div>
+    <div class="card"><div class="label">總里程</div><div class="value" id="sumKm">0 km</div></div>
+  </section>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>平台</th>
+          <th>上線日期</th>
+          <th>上線時間（24H）</th>
+          <th>下線日期</th>
+          <th>下線時間（24H）</th>
+          <th>工時</th>
+          <th>單數</th>
+          <th>基本收入</th>
+          <th>小費</th>
+          <th>獎勵/加成</th>
+          <th>其他收入</th>
+          <th>總收入</th>
+          <th>里程 km</th>
+          <th>換電次數</th>
+          <th>停車/過路費</th>
+          <th>餐費</th>
+          <th>維修/耗材</th>
+          <th>其他支出</th>
+          <th>總支出</th>
+          <th>淨收入</th>
+          <th>時薪</th>
+          <th>每公里</th>
+          <th>每單</th>
+          <th>備註</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <footer>時間固定採 24 小時制。跨午夜請分別填「上線日期/時間」與「下線日期/時間」；同一天跑兩次可新增兩筆紀錄。資料儲存在此瀏覽器，建議定期匯出 CSV 備份。</footer>
+</main>
+
+<script>
+const KEY='delivery_excel_v1';
+let rows=[];
+
+const fields=[
+ 'date','platform','startDate','start','endDate','end','orders','base','tip','bonus','otherIncome','km','swaps',
+ 'parking','meal','maintenance','otherExpense','notes'
+];
+
+function today(){
+ const d=new Date(); return d.toISOString().slice(0,10);
+}
+function blankRow(){
+ return {id:crypto.randomUUID?.() || String(Date.now()+Math.random()),date:today(),platform:'Uber Eats',
+ startDate:today(),start:'',endDate:today(),end:'',orders:'',base:'',tip:'',bonus:'',otherIncome:'',km:'',swaps:'',
+ parking:'',meal:'',maintenance:'',otherExpense:'',notes:''};
+}
+function n(v){ const x=parseFloat(v); return Number.isFinite(x)?x:0; }
+function money(v){ return '$'+Math.round(v).toLocaleString('zh-TW'); }
+function hours(r){
+ if(!r.start || !r.end) return 0;
+ const sd=r.startDate || r.date || today();
+ const ed=r.endDate || r.date || sd;
+ const a=new Date(sd+'T'+r.start+':00');
+ const b=new Date(ed+'T'+r.end+':00');
+ const ms=b-a;
+ if(!Number.isFinite(ms) || ms<0) return 0;
+ return ms/3600000;
+}
+function calc(r){
+ const gross=n(r.base)+n(r.tip)+n(r.bonus)+n(r.otherIncome);
+ const expense=n(r.parking)+n(r.meal)+n(r.maintenance)+n(r.otherExpense);
+ const net=gross-expense, h=hours(r), km=n(r.km), ord=n(r.orders);
+ return {gross,expense,net,h,hourly:h?net/h:0,perKm:km?net/km:0,perOrder:ord?net/ord:0};
+}
+function load(){
+ try{ rows=JSON.parse(localStorage.getItem(KEY)||'[]'); }catch{ rows=[]; }
+ rows=rows.map(r=>({...r,startDate:r.startDate||r.date||today(),endDate:r.endDate||r.date||today()}));
+ if(!rows.length) rows=[blankRow()];
+ render();
+}
+function saveData(silent=false){
+ localStorage.setItem(KEY,JSON.stringify(rows));
+ if(!silent) toast('已儲存');
+}
+function addRow(){
+ rows.unshift(blankRow()); saveData(true); render();
+}
+function duplicateRow(id){
+ const r=rows.find(x=>x.id===id); if(!r)return;
+ rows.unshift({...r,id:crypto.randomUUID?.() || String(Date.now()+Math.random())});
+ saveData(true); render();
+}
+function deleteRow(id){
+ if(!confirm('刪除這筆紀錄？')) return;
+ rows=rows.filter(x=>x.id!==id); saveData(true); render();
+}
+function update(id,field,value){
+ const r=rows.find(x=>x.id===id); if(!r)return;
+ r[field]=value; saveData(true);
+ renderSummary();
+ const tr=document.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
+ if(tr) updateCalcCells(tr,r);
+}
+function input(id,field,value,type='text',cls=''){
+ const val=value ?? '';
+ return `<input class="${cls}" type="${type}" value="${String(val).replaceAll('"','&quot;')}" onchange="update('${id}','${field}',this.value)" ${type==='number'?'step="any" inputmode="decimal"':''}>`;
+}
+function time24(id,field,value){
+ const val=value ?? '';
+ return `<input type="text" inputmode="numeric" maxlength="5" placeholder="23:30" value="${String(val).replaceAll('"','&quot;')}"
+ onblur="normalizeTime(this,'${id}','${field}')" style="width:88px">`;
+}
+function normalizeTime(el,id,field){
+ let v=el.value.trim().replace(/[：.]/g,':');
+ if(/^\d{3,4}$/.test(v)) v=v.padStart(4,'0').slice(0,2)+':'+v.padStart(4,'0').slice(2);
+ const m=v.match(/^(\d{1,2}):(\d{1,2})$/);
+ if(!m){ if(v!=='') alert('請輸入 24 小時制時間，例如 23:30、00:45'); el.value=''; update(id,field,''); return; }
+ const h=Number(m[1]), min=Number(m[2]);
+ if(h>23 || min>59){ alert('時間格式錯誤，請輸入 00:00～23:59'); el.value=''; update(id,field,''); return; }
+ v=String(h).padStart(2,'0')+':'+String(min).padStart(2,'0');
+ el.value=v; update(id,field,v);
+}
+function selectPlatform(id,v){
+ return `<select onchange="update('${id}','platform',this.value)">
+ ${['Uber Eats','foodpanda','其他'].map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}
+ </select>`;
+}
+function filteredRows(){
+ const m=document.getElementById('monthFilter').value;
+ const p=document.getElementById('platformFilter').value;
+ const q=document.getElementById('searchFilter').value.trim().toLowerCase();
+ return rows.filter(r=>(!m||String(r.date).startsWith(m))&&(!p||r.platform===p)&&(!q||String(r.notes).toLowerCase().includes(q)));
+}
+function render(){
+ const list=filteredRows();
+ const tb=document.getElementById('tbody');
+ tb.innerHTML=list.map((r,i)=>{
+  const c=calc(r);
+  return `<tr data-id="${r.id}">
+   <td class="rownum">${i+1}</td>
+   <td>${selectPlatform(r.id,r.platform)}</td>
+   <td>${input(r.id,'startDate',r.startDate || r.date,'date')}</td>
+   <td>${time24(r.id,'start',r.start)}</td>
+   <td>${input(r.id,'endDate',r.endDate || r.date,'date')}</td>
+   <td>${time24(r.id,'end',r.end)}</td>
+   <td class="calc c-hours">${c.h.toFixed(2)}</td>
+   <td>${input(r.id,'orders',r.orders,'number')}</td>
+   <td>${input(r.id,'base',r.base,'number')}</td>
+   <td>${input(r.id,'tip',r.tip,'number')}</td>
+   <td>${input(r.id,'bonus',r.bonus,'number')}</td>
+   <td>${input(r.id,'otherIncome',r.otherIncome,'number')}</td>
+   <td class="calc c-gross">${money(c.gross)}</td>
+   <td>${input(r.id,'km',r.km,'number')}</td>
+   <td>${input(r.id,'swaps',r.swaps,'number')}</td>
+   <td>${input(r.id,'parking',r.parking,'number')}</td>
+   <td>${input(r.id,'meal',r.meal,'number')}</td>
+   <td>${input(r.id,'maintenance',r.maintenance,'number')}</td>
+   <td>${input(r.id,'otherExpense',r.otherExpense,'number')}</td>
+   <td class="calc c-expense">${money(c.expense)}</td>
+   <td class="calc c-net ${c.net>=0?'good':'bad'}">${money(c.net)}</td>
+   <td class="calc c-hourly">${money(c.hourly)}</td>
+   <td class="calc c-perkm">$${c.perKm.toFixed(1)}</td>
+   <td class="calc c-perorder">$${c.perOrder.toFixed(1)}</td>
+   <td>${input(r.id,'notes',r.notes,'text','notes')}</td>
+   <td><div class="actions"><button onclick="duplicateRow('${r.id}')" title="複製">複製</button><button class="danger" onclick="deleteRow('${r.id}')">刪除</button></div></td>
+  </tr>`;
+ }).join('');
+ renderSummary();
+}
+function updateCalcCells(tr,r){
+ const c=calc(r);
+ tr.querySelector('.c-hours').textContent=c.h.toFixed(2);
+ tr.querySelector('.c-gross').textContent=money(c.gross);
+ tr.querySelector('.c-expense').textContent=money(c.expense);
+ const net=tr.querySelector('.c-net'); net.textContent=money(c.net); net.className='calc c-net '+(c.net>=0?'good':'bad');
+ tr.querySelector('.c-hourly').textContent=money(c.hourly);
+ tr.querySelector('.c-perkm').textContent='$'+c.perKm.toFixed(1);
+ tr.querySelector('.c-perorder').textContent='$'+c.perOrder.toFixed(1);
+}
+function renderSummary(){
+ const list=filteredRows(); let gross=0,exp=0,net=0,h=0,km=0;
+ list.forEach(r=>{const c=calc(r);gross+=c.gross;exp+=c.expense;net+=c.net;h+=c.h;km+=n(r.km)});
+ document.getElementById('sumGross').textContent=money(gross);
+ document.getElementById('sumExpense').textContent=money(exp);
+ document.getElementById('sumNet').textContent=money(net);
+ document.getElementById('sumHours').textContent=h.toFixed(1)+' 小時';
+ document.getElementById('avgHourly').textContent=money(h?net/h:0);
+ document.getElementById('sumKm').textContent=km.toFixed(1)+' km';
+}
+function resetFilters(){
+ document.getElementById('monthFilter').value='';
+ document.getElementById('platformFilter').value='';
+ document.getElementById('searchFilter').value='';
+ render();
+}
+function csvEsc(s){
+ s=String(s??''); return /[",\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
+}
+function exportCSV(){
+ const headers=['平台','上線日期','上線時間','下線日期','下線時間','工時','單數','基本收入','小費','獎勵/加成','其他收入','總收入','里程km','換電次數','停車/過路費','餐費','維修/耗材','其他支出','總支出','淨收入','時薪','每公里','每單','備註'];
+ const lines=[headers.join(',')];
+ filteredRows().forEach(r=>{
+  const c=calc(r);
+  const arr=[r.platform,r.startDate||r.date,r.start,r.endDate||r.date,r.end,c.h.toFixed(2),r.orders,r.base,r.tip,r.bonus,r.otherIncome,c.gross,r.km,r.swaps,r.parking,r.meal,r.maintenance,r.otherExpense,c.expense,c.net,c.hourly.toFixed(2),c.perKm.toFixed(2),c.perOrder.toFixed(2),r.notes];
+  lines.push(arr.map(csvEsc).join(','));
+ });
+ const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+ a.download='外送紀錄_'+(document.getElementById('monthFilter').value||today())+'.csv';
+ a.click(); URL.revokeObjectURL(a.href);
+}
+function parseCSV(text){
+ const out=[]; let row=[],cell='',q=false;
+ for(let i=0;i<text.length;i++){
+  const ch=text[i];
+  if(q){ if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;} else if(ch==='"') q=false; else cell+=ch; }
+  else{ if(ch==='"')q=true; else if(ch===','){row.push(cell);cell='';} else if(ch==='\n'){row.push(cell);out.push(row);row=[];cell='';} else if(ch!=='\r')cell+=ch; }
+ }
+ row.push(cell); if(row.some(x=>x!==''))out.push(row); return out;
+}
+function importCSV(ev){
+ const file=ev.target.files[0]; if(!file)return;
+ const reader=new FileReader();
+ reader.onload=()=>{
+  const data=parseCSV(reader.result); if(data.length<2)return alert('CSV 沒有資料');
+  const h=data[0];
+  const idx=name=>h.indexOf(name);
+  const imported=data.slice(1).filter(a=>a.some(Boolean)).map(a=>({
+   id:crypto.randomUUID?.() || String(Date.now()+Math.random()),
+   date:(idx('日期')>=0?a[idx('日期')]:(idx('上線日期')>=0?a[idx('上線日期')]:today()))||today(),
+   platform:a[idx('平台')]||'Uber Eats',
+   startDate:(idx('上線日期')>=0?a[idx('上線日期')]:(idx('日期')>=0?a[idx('日期')]:today()))||today(),
+   start:(idx('上線時間')>=0?a[idx('上線時間')]:a[idx('開始')])||'',
+   endDate:(idx('下線日期')>=0?a[idx('下線日期')]:a[idx('日期')])||today(),
+   end:(idx('下線時間')>=0?a[idx('下線時間')]:a[idx('結束')])||'',
+   orders:a[idx('單數')]||'', base:a[idx('基本收入')]||'', tip:a[idx('小費')]||'', bonus:a[idx('獎勵/加成')]||'',
+   otherIncome:a[idx('其他收入')]||'', km:a[idx('里程km')]||'', swaps:a[idx('換電次數')]||'',
+   parking:a[idx('停車/過路費')]||'', meal:a[idx('餐費')]||'', maintenance:a[idx('維修/耗材')]||'',
+   otherExpense:a[idx('其他支出')]||'', notes:a[idx('備註')]||''
+  }));
+  rows=[...imported,...rows]; saveData(true); render(); toast('匯入完成');
+ };
+ reader.readAsText(file,'utf-8'); ev.target.value='';
+}
+function copySummary(){
+ const list=filteredRows(); let gross=0,exp=0,net=0,h=0,km=0,orders=0;
+ list.forEach(r=>{const c=calc(r);gross+=c.gross;exp+=c.expense;net+=c.net;h+=c.h;km+=n(r.km);orders+=n(r.orders)});
+ const m=document.getElementById('monthFilter').value||'目前篩選';
+ const text=`外送統計｜${m}\n總收入：${money(gross)}\n總支出：${money(exp)}\n淨收入：${money(net)}\n總工時：${h.toFixed(1)} 小時\n平均時薪：${money(h?net/h:0)}\n總里程：${km.toFixed(1)} km\n總單數：${orders}`;
+ navigator.clipboard?.writeText(text).then(()=>toast('統計已複製'));
+}
+function clearAll(){
+ if(!confirm('確定清空全部資料？這個動作無法復原。'))return;
+ rows=[blankRow()]; saveData(true); render();
+}
+function toast(msg){
+ const d=document.createElement('div'); d.textContent=msg;
+ Object.assign(d.style,{position:'fixed',right:'18px',bottom:'18px',background:'#111827',color:'#fff',padding:'10px 14px',borderRadius:'10px',zIndex:9999,boxShadow:'0 5px 20px #0003'});
+ document.body.appendChild(d); setTimeout(()=>d.remove(),1500);
+}
+
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',(e)=>{
+  e.preventDefault();
+  deferredPrompt=e;
+  const b=document.getElementById('installBtn');
+  if(b)b.style.display='inline-block';
+});
+window.addEventListener('appinstalled',()=>{
+  deferredPrompt=null;
+  const b=document.getElementById('installBtn');
+  if(b)b.style.display='none';
+  toast('已加入主畫面');
+});
+async function installApp(){
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt=null;
+    const b=document.getElementById('installBtn');
+    if(b)b.style.display='none';
+  }else{
+    alert('若沒有跳出安裝視窗：請用 Chrome 開啟此網頁，再點右上角 ⋮ →「加入主畫面」或「安裝應用程式」。');
+  }
+}
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+
+load();
+</script>
+</body>
+</html>
